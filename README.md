@@ -17,7 +17,7 @@ Open [the console](http://127.0.0.1:3210). The tests use in-memory retailer resp
 
 - **Playground** exercises search, quote, correction and explicit confirmation using fictional buyer DEMO-01. Confirmation writes to your configured sandbox retailer.
 - **Store rules** sets the store label, API base, category exclusions, pickup weight filter, pack limit, free minutes and fee. Set the fee to zero for merchant-sponsored calls.
-- **Orders** shows retailer receipts. **Call activity** records durations and estimated fees. Every started minute after the free allowance counts. Five free minutes and ₹2 per minute give a ₹2 estimate for 330 seconds. No payment is collected.
+- **Vaani order activity** shows retailer receipts for orders placed through Vaani. **Call activity** records durations and estimated fees. Every started minute after the free allowance counts. Five free minutes and ₹2 per minute give a ₹2 estimate for 330 seconds. No payment is collected.
 - **Developers** exports the starter prompt, tool and webhook settings. Adapt the demo identity, pickup point and wording to match your sandbox.
 
 ## Retailer contract

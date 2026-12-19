@@ -5,7 +5,7 @@ import { feeFor } from "../lib/fees";
 const pages = ["Studio", "Orders", "Activity", "Rules", "Developers"];
 const labels = [
   "Playground",
-  "Orders",
+  "Vaani order activity",
   "Call activity",
   "Store rules",
   "Developers",
@@ -187,7 +187,7 @@ export default function Console() {
                 {
                   [
                     "Try the same shopping tools your Bolna agent uses.",
-                    "Confirmed demo purchases from the retailer.",
+                    "Retailer receipts for orders placed through Vaani.",
                     "Review usage estimates and the latest commerce events.",
                     "Configure what shoppers can buy and how calls are priced.",
                     "Connect the voice agent and extend checkout behaviour.",
@@ -407,7 +407,7 @@ function Play({ busy, run, rules, config, events, open, connected }) {
                 New search
               </button>
               <button className="btn" onClick={() => open(1)}>
-                View orders
+                View Vaani order activity
               </button>
             </div>
           </section>
