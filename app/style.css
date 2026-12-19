@@ -506,9 +506,27 @@ section > code {
   background: #eff9f2;
 }
 .count {
-  width: 72px;
+  width: 88px;
   margin-left: 8px;
   padding: 8px;
+}
+.breakdown {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 9px;
+  color: var(--muted);
+}
+.breakdown dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.breakdown > :nth-last-child(-n+2) {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
 }
 .actions {
   display: flex;

@@ -75,7 +75,24 @@ function Feed({ events }) {
     </div>
   );
 }
+function Breakdown({ order }) {
+  return (
+    <dl className="breakdown">
+      <dt>Items</dt>
+      <dd>{money(order.subtotal ?? order.total)}</dd>
+      {order.vaaniFee !== undefined && (
+        <>
+          <dt>Vaani fee</dt>
+          <dd>{money(order.vaaniFee)}</dd>
+        </>
+      )}
+      <dt>Total</dt>
+      <dd>{money(order.total)}</dd>
+    </dl>
+  );
+}
 export default function Console() {
+  const [seconds, time] = useState(330);
   const [data, set] = useState(),
     [page, nav] = useState(0),
     [error, report] = useState(""),
@@ -219,7 +236,19 @@ export default function Console() {
             </div>
           )}
           <div hidden={page !== 0}>
-            <Play {...{ busy, run, rules, config, events, open, connected }} />
+            <Play
+              {...{
+                busy,
+                run,
+                rules,
+                config,
+                events,
+                open,
+                connected,
+                seconds,
+                time,
+              }}
+            />
           </div>
           {page === 1 && (
             <section>
@@ -241,6 +270,12 @@ export default function Console() {
                       <p>
                         {o.quantity} × {o.pack} · {o.pickup}
                       </p>
+                      {o.vaaniFee !== undefined && (
+                        <p>
+                          Items {money(o.subtotal)} · Vaani fee{" "}
+                          {money(o.vaaniFee)}
+                        </p>
+                      )}
                       <small>
                         {o.channel} · {new Date(o.created).toLocaleString()}
                       </small>
@@ -255,7 +290,10 @@ export default function Console() {
             <div className="columns">
               <section>
                 <h2>Usage ledger</h2>
-                <p>Buyer fees are estimates. No funds are collected.</p>
+                <p>
+                  Full-call estimates only. Orders use the fee quoted at
+                  checkout.
+                </p>
                 {calls.length ? (
                   calls.map((c) => (
                     <div key={c.id} className="row">
@@ -282,7 +320,9 @@ export default function Console() {
               </section>
             </div>
           )}
-          {page === 3 && <Rules {...{ rules, config, busy, run, tell }} />}
+          {page === 3 && (
+            <Rules {...{ rules, config, busy, run, tell, seconds, time }} />
+          )}
           {page === 4 && <Developer {...{ data, run, tell }} />}
         </div>
       </main>
@@ -290,7 +330,17 @@ export default function Console() {
   );
 }
 
-function Play({ busy, run, rules, config, events, open, connected }) {
+function Play({
+  busy,
+  run,
+  rules,
+  config,
+  events,
+  open,
+  connected,
+  seconds,
+  time,
+}) {
   const [query, q] = useState("Rice"),
     [budget, b] = useState("500"),
     [result, results] = useState(null);
@@ -401,6 +451,7 @@ function Play({ busy, run, rules, config, events, open, connected }) {
             <p>
               {receipt.title} · {receipt.pack} × {receipt.quantity}
             </p>
+            <Breakdown order={receipt} />
             <p>{receipt.pickup} · Demo only</p>
             <div className="actions">
               <button className="primary" onClick={reset}>
@@ -421,8 +472,12 @@ function Play({ busy, run, rules, config, events, open, connected }) {
                   {quote.quantity} × {quote.pack} at {money(quote.price)}
                 </p>
               </div>
-              <strong>{money(quote.total)}</strong>
             </div>
+            <Breakdown order={quote} />
+            <p>
+              Fee locked at {Math.floor(quote.callSeconds / 60)}m{" "}
+              {quote.callSeconds % 60}s of simulated call time.
+            </p>
             <p>Demo buyer · {quote.pickup} · Pay on pickup</p>
             <div className="actions">
               <button
@@ -516,8 +571,26 @@ function Play({ busy, run, rules, config, events, open, connected }) {
                     onChange={(e) => num(e.target.value)}
                   />
                 </label>
+                <label>
+                  Simulated call (seconds)
+                  <input
+                    className="count"
+                    type="number"
+                    min="0"
+                    max="86400"
+                    value={seconds}
+                    onChange={(e) =>
+                      time(e.target.value === "" ? "" : Number(e.target.value))
+                    }
+                  />
+                </label>
                 <button
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    !Number.isInteger(seconds) ||
+                    seconds < 0 ||
+                    seconds > 86400
+                  }
                   className="primary"
                   onClick={() =>
                     run(async () =>
@@ -527,6 +600,7 @@ function Play({ busy, run, rules, config, events, open, connected }) {
                             action: "quote",
                             sku: choice.sku,
                             quantity: Number(qty),
+                            callSeconds: seconds,
                           })
                         ).quote,
                       ),
@@ -595,9 +669,8 @@ function Play({ busy, run, rules, config, events, open, connected }) {
   );
 }
 
-function Rules({ rules, run, config, busy, tell }) {
-  const [draft, set] = useState(rules),
-    [seconds, time] = useState(330);
+function Rules({ rules, run, config, busy, tell, seconds, time }) {
+  const [draft, set] = useState(rules);
   const field = (key, label, type = "text", opts = {}) => (
     <label>
       {label}
@@ -650,7 +723,11 @@ function Rules({ rules, run, config, busy, tell }) {
         </section>
         <section className="fields">
           <h2>Buyer fee policy</h2>
-          <p>For simulation only. Bolna’s costs are separate.</p>
+          <p>
+            Checkout includes a Vaani fee for each started minute after the free
+            allowance. The fee is fixed when quoted. Set the rate to zero to
+            waive it. Bolna costs are separate.
+          </p>
           {field("free", "Free minutes", "number", {
             min: 0,
             max: 120,
@@ -681,13 +758,15 @@ function Rules({ rules, run, config, busy, tell }) {
         </label>
         <div className="amount">{money(feeFor(seconds, draft))}</div>
         <p>
-          Uses your draft policy. Save changes before logging a simulated call.
+          Playground uses this duration and your saved rules for new quotes.
+          Logging a sample only adds it to Call activity.
         </p>
         <button
           className="btn"
           disabled={
             busy ||
             JSON.stringify(rules) !== JSON.stringify(draft) ||
+            !Number.isInteger(seconds) ||
             seconds < 0 ||
             seconds > 86400
           }
@@ -728,8 +807,8 @@ function Developer({ data, run, tell }) {
         <h2>Bolna setup</h2>
         <p>
           Use the manual Cascaded editor. In Tools, choose Custom Function →
-          Write manually. In Extractions, enable completed webhooks and add the
-          Authorization header.
+          Write manually. In Extractions, enable all webhook statuses and add
+          the Authorization header.
         </p>
         <div className="row">
           <div>
@@ -749,7 +828,7 @@ function Developer({ data, run, tell }) {
             </div>
             <div className="row">
               <div>
-                <b>Completion webhook</b>
+                <b>Call status webhook</b>
                 <p>{data.relay}/webhook</p>
               </div>
               {copy("Copy webhook URL", () => data.relay + "/webhook")}
