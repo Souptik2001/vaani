@@ -1,0 +1,5 @@
+# Local demo QA
+
+Run under the installed Node 26. Start both Next applications using npm run build then npm start in their separate directories. Product http://127.0.0.1:3210 and separate demo retailer http://127.0.0.1:3211. Use disposable data directories via DATA_DIR for QA. No login or credentials on loopback. Fresh logged-out Chrome via existing Playwright. Screenshots, console/page errors and network failures at desktop and mobile. Wait for the workspace navigation and the mock product cards to render. Allow 60 seconds for initial load.
+
+Use only local synthetic data. Inspect dashboard, run a search for rice, compare unrestricted results with a 5 kg filter, quote a different pack, exercise quantity guard, confirm a fictional order, check receipt in the merchant app, inspect activity and fee settings. Check narrow screen layout and persistence. Do not use live Bolna calls, messages, generated previews, payments or external checkout. Never capture secret fields. The user's existing Chrome session is separately authorised for Bolna setup only.
