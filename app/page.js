@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { HookIndex } from "./developers/hooks/reference";
 import { I, Wave } from "./icons";
 import { feeFor } from "../lib/fees";
 const pages = ["Studio", "Orders", "Activity", "Rules", "Developers"];
@@ -861,25 +862,20 @@ function Developer({ data, run, tell }) {
       </section>
       <section>
         <h2>Merchant SDK</h2>
-        <p>
-          Edit lib/merchant.js on the server to add your own hooks. The starter
-          adapter uses these three HTTP operations.
-        </p>
+        <p>The starter adapter connects to three retailer endpoints.</p>
         <pre>{`GET   /products?query=rice
 GET   /products/{sku}
-POST  /orders
-
-shop.addFilter('products.filter', (items, { rules }) =>
-  items.filter(item => !rules.light || item.grams <= 5000)
-)
-
-shop.addFilter('checkout.validate', ({ quantity }, { rules }) =>
-  quantity <= rules.limit || 'Pack limit exceeded'
-)
-
-shop.addAction('order.created', receipt => {
-  console.info(receipt.id)
-})`}</pre>
+POST  /orders`}</pre>
+      </section>
+      <section>
+        <div className="between">
+          <h2>Merchant hooks</h2>
+          <a href="/developers/hooks" className="link">
+            Open guide →
+          </a>
+        </div>
+        <p>Choose a hook for its inputs, return value and code example.</p>
+        <HookIndex />
       </section>
     </div>
   );
