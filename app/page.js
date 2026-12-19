@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { HookIndex } from "./developers/hooks/reference";
+import AgentSetup from "./developers/agent-setup";
 import { I, Wave } from "./icons";
 import { feeFor } from "../lib/fees";
 const pages = ["Studio", "Orders", "Activity", "Rules", "Developers"];
@@ -324,7 +325,7 @@ export default function Console() {
           {page === 3 && (
             <Rules {...{ rules, config, busy, run, tell, seconds, time }} />
           )}
-          {page === 4 && <Developer {...{ data, run, tell }} />}
+          {page === 4 && <Developer {...{ data, run, tell, busy }} />}
         </div>
       </main>
     </div>
@@ -373,7 +374,7 @@ function Play({
   };
   useEffect(() => {
     reset();
-  }, [rules.base, rules.light, rules.excluded, rules.limit]);
+  }, [rules.base, rules.light, rules.excluded, rules.limit, rules.customer, rules.pickup]);
   return (
     <div className="columns">
       <div className="stack">
@@ -479,7 +480,7 @@ function Play({
               Fee locked at {Math.floor(quote.callSeconds / 60)}m{" "}
               {quote.callSeconds % 60}s of simulated call time.
             </p>
-            <p>Demo buyer · {quote.pickup} · Pay on pickup</p>
+            <p>{quote.customer} · {quote.pickup} · Pay on pickup</p>
             <div className="actions">
               <button
                 disabled={busy}
@@ -705,6 +706,9 @@ function Rules({ rules, run, config, busy, tell, seconds, time }) {
           })}
           {field("base", "Merchant API base", "url", { required: true })}
           <p>Choose a URL allowed by the server’s MERCHANT_BASES setting.</p>
+          {field("customer", "Sandbox buyer ID", "text", { required: true, maxLength: 64 })}
+          {field("pickup", "Pickup point", "text", { required: true, maxLength: 100 })}
+          <p>Use fictional details accepted by your test store. All calls share this buyer.</p>
           {field("excluded", "Excluded categories", "text", {
             placeholder: "Fashion, Furniture",
           })}
@@ -785,7 +789,7 @@ function Rules({ rules, run, config, busy, tell, seconds, time }) {
   );
 }
 
-function Developer({ data, run, tell }) {
+function Developer({ data, run, tell, busy }) {
   const copy = (label, fn) => (
     <button
       className="btn"
@@ -804,8 +808,9 @@ function Developer({ data, run, tell }) {
   const setup = (kind) => async () => (await post("setup", { kind })).value;
   return (
     <div className="stack">
+      <AgentSetup {...{ data, run, tell, busy, post }} />
       <section>
-        <h2>Bolna setup</h2>
+        <h2>Manual setup</h2>
         <p>
           Use the manual Cascaded editor. In Tools, choose Custom Function →
           Write manually. In Extractions, enable all webhook statuses and add
@@ -814,9 +819,9 @@ function Developer({ data, run, tell }) {
         <div className="row">
           <div>
             <b>Agent instructions</b>
-            <p>Demo buyer with pickup only</p>
+            <p>Saved settings for {data.rules.name} · Pickup only</p>
           </div>
-          {copy("Copy prompt", () => data.prompt)}
+          {copy("Copy prompt", () => data.agent.prompt)}
         </div>
         {data.relay ? (
           <>
@@ -843,6 +848,15 @@ function Developer({ data, run, tell }) {
                 </p>
               </div>
               {copy("Copy header value", setup("header"))}
+            </div>
+            <div className="row">
+              <div>
+                <b>Webhook headers</b>
+                <p>Paste this private JSON into Extractions → Add headers. Select all statuses.</p>
+              </div>
+              {copy("Copy headers JSON", async () =>
+                JSON.stringify({ Authorization: await setup("header")() }),
+              )}
             </div>
             <button
               className="link"

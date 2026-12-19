@@ -1,6 +1,7 @@
 import { snapshot, read } from "../../../lib/db.js";
 import { execute, saveRules, usage } from "../../../lib/engine.js";
-import { prompt, tool } from "../../../lib/bolna.js";
+import { tool } from "../../../lib/bolna.js";
+import { agentState, deployAgent, downloadAgent, saveProfile } from "../../../lib/deploy.js";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 function local(req) {
@@ -30,7 +31,7 @@ export async function GET(req) {
   } catch {
     state.connected = false;
   }
-  return json({ ...state, prompt });
+  return json({ ...state, agent: agentState() });
 }
 export async function POST(req, { params }) {
   if (!local(req) || req.headers.get("content-type") !== "application/json")
@@ -43,6 +44,12 @@ export async function POST(req, { params }) {
         return json(await execute(data));
       case "settings":
         return json(saveRules(data));
+      case "agent/profile":
+        return json(saveProfile(data));
+      case "agent/download":
+        return json(downloadAgent());
+      case "agent/deploy":
+        return json(await deployAgent(data));
       case "sample":
         return json(usage(data, true));
       case "setup": {
@@ -61,6 +68,8 @@ export async function POST(req, { params }) {
         return new Response(null, { status: 404 });
     }
   } catch {
+    if (new URL(req.url).pathname.startsWith("/api/agent/"))
+      return json({ ok: false, message: "Check the agent settings and deployment status." });
     return json({
       ok: false,
       message:
