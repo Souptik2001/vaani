@@ -22,13 +22,17 @@ Open [the console](http://127.0.0.1:3210). The tests use in-memory retailer resp
 
 ## Account sign-in
 
-1. In Playground choose a fictional test number and **Start test call**. The test retailer uses the number ending 0101 for an existing account and 0102 for a new account.
-2. Open the demo storefront. **Approve sign-in** reuses an account. **Create account and sign in** explicitly registers a new number. Declining keeps the catalogue locked. The test storefront simulates an independent phone approval. It sends no SMS and does not prove phone ownership.
-3. In Vaani select **Check approval**. After approval, search, quote and confirm an order. **End call** closes access. A repeat call requires fresh approval and retains the same merchant account.
+1. In the local demo storefront, use **Sign up** for a fictional number A, enter a first name and copy the simulated code shown on the form. Log out. Try **Log in** with an unused number B. This should report that no account exists.
+2. In Playground enter A, choose **Start test call** and enter the code shown there. Check the saved name and choose **End call**. Repeat with B. Enter a first name and select **Create account and sign in**. The merchant creates the account through its API. No storefront approval is needed.
+3. Start another test call with B to see the saved name. Log in on the website with B to see that shopper’s orders. Website and call sessions are independent. Both accept ten-digit Indian numbers or international numbers including the + prefix. The demo codes simulate SMS and provide no proof of ownership.
 
 For phone calls use the authenticated [Bolna inbound lookup](https://www.bolna.ai/docs/agent-setup/inbound-tab) with a linked number. In Calling → Inbound Calling, choose Internal API, paste **Copy screening URL** from Developers, set the same Authorization header as for the webhook, and enable **Allow incoming phone calls only from the chosen database**. The relay accepts `GET /callers` with `contact_number` (E.164) and `execution_id`. It returns an empty record for ineligible callers. Verify rejection with your number before public use. The default is three unique calls per number in a rolling 24 hours. The Playground is excluded.
 
-For outbound demo calls the authenticated in-progress webhook supplies the number and execution ID. A call without usable phone metadata cannot shop. The agent asks for consent then calls `shop` with action `account`. The older demo tool also accepts the reserved search query `__account__` for this check. While pending, approve at the test retailer and say “ready”. The backend uses the merchant-approved identity on every action and binds the quote to that session. A pending session expires after two minutes, an approved session ten minutes from start. The limits revoke tool access. They do not end a live phone call by themselves. Use Bolna's call timeout for a hard duration limit. Without inbound screening, an answered call can still cost money.
+For outbound demo calls the authenticated in-progress webhook supplies the number and execution ID. The demo retailer accepts an answered outbound callback as a sandbox shortcut when SMS is unconfigured. Inbound calls require independent merchant verification and fail closed without it. A call without usable phone metadata cannot shop.
+
+The agent asks for consent then calls `shop` with action `account`. For state `code`, use only a dedicated demo call code. Never request website login or payment codes. For `signup`, ask permission, collect a first name and confirm it before passing `firstName` and `confirmation: "YES"`. Only `approved` unlocks shopping and permits greeting the caller by the returned name. The earlier Studio tool supports these steps through reserved searches `__account__`, `__verify__ <demo code>` and `__register__ <first name>` with the same consent requirement.
+
+The backend uses the merchant-approved identity on every action and binds the quote to that session. A pending session expires after two minutes, an approved session ten minutes from start. The limits revoke tool access. They do not end a live phone call by themselves. Use Bolna's call timeout for a hard duration limit. Without inbound screening, an answered call can still cost money.
 
 ## Retailer contract
 
@@ -36,7 +40,7 @@ Set `MERCHANT_API` before initial startup. Use an API base without a trailing sl
 
 | Request relative to API base | JSON response |
 | --- | --- |
-| `POST /account` | Receive `{phone, requestId}`. Return `{"state":"pending"}`, `{"state":"denied"}` or `{"state":"approved","customer":"C-001"}`. Repeat requests poll the same approval. |
+| `POST /account` | Receive `{phone, requestId, method}` with optional `code` or `{firstName, register:true}`. Keep the same request ID for each step of a call. Return `state` of `code`, `signup`, `pending`, `denied`, `unavailable` or `approved`. Include the merchant `customer` ID and optional `firstName` only on approval. |
 | `GET /products?query=rice` | Array of product objects. Support an empty query for the console's catalogue check. |
 | `GET /products/R05` | Fresh product object for quotation and revalidation |
 | `POST /orders` | `{"id":"ORDER-001","status":"confirmed"}` after acceptance |
@@ -53,7 +57,7 @@ Example product
 
 Use rupees for money, whole packs for stock and a stable SKU of 1–64 letters, digits, underscores or hyphens. Only explicitly eligible, available products pass. Vaani offers at most two options in ascending price order. A budget limits price per pack.
 
-The merchant must match the phone to its customer records and verify ownership through its own trusted channel. Only create a new account after explicit approval. Validate the approved customer and `accountRequest` at order creation. This identifier references the approval and is distinct from the order idempotency key.
+Methods are `playground` (local simulation), `callback` (provider-reported outbound call) and `sms` (merchant challenge). Only the simulator may return a `demoCode`. The merchant must match the phone to its customer records and verify ownership through its own trusted channel. Only create a new account after explicit approval. Validate the approved customer and `accountRequest` at order creation. This identifier references the approval and is distinct from the order idempotency key.
 
 Example order
 
@@ -85,7 +89,7 @@ Vaani freezes the amount when it quotes each order. With five free minutes and �
 
 ## Extend a merchant
 
-Edit [lib/merchant.js](lib/merchant.js) and restart both processes after rebuilding. Replace `httpAdapter` with an object implementing async `account({phone, requestId})`, `search(query)`, `get(sku)` and `order(body)` to map another API. Register trusted server-side JavaScript inside `merchant()` before returning `shop`.
+Edit [lib/merchant.js](lib/merchant.js) and restart both processes after rebuilding. Replace `httpAdapter` with an object implementing async `account({phone, requestId, method, code, firstName, register})`, `search(query)`, `get(sku)` and `order(body)` to map another API. Register trusted server-side JavaScript inside `merchant()` before returning `shop`.
 
 ```js
 shop.addFilter("products.filter", items =>
@@ -143,4 +147,4 @@ Stop the tunnel after the demo. Keep the SQLite directory, credentials and conso
 
 ## Scope
 
-This single-merchant sandbox uses simulated approval and pickup. Keep the mock store and console private. Use fictional data only. The local approval buttons are for demonstration. Production requires independent proof of phone ownership, authenticated merchant endpoints, trusted provider call binding, consent checks, abuse monitoring, order reconciliation and appropriate data retention. The sandbox has no payment collection, public admin login or phone provisioning.
+This single-merchant sandbox uses simulated approval and pickup. Keep the mock store and console private. Use fictional data only. Never use simulated codes or the answered-callback shortcut for real accounts. Production requires independent proof of phone ownership, authenticated merchant endpoints, trusted provider call binding, consent checks, abuse monitoring, order reconciliation and appropriate data retention. The sandbox has no payment collection, public admin login or phone provisioning.
