@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { HookIndex } from "./developers/hooks/reference";
+import Caller from "./caller";
 import AgentSetup from "./developers/agent-setup";
 import { I, Wave } from "./icons";
 import { feeFor } from "../lib/fees";
@@ -279,7 +280,7 @@ export default function Console() {
                         </p>
                       )}
                       <small>
-                        {o.channel} · {new Date(o.created).toLocaleString()}
+                        {o.customer} · {o.channel} · {new Date(o.created).toLocaleString()}
                       </small>
                     </div>
                     <strong>{money(o.total)}</strong>
@@ -343,6 +344,9 @@ function Play({
   seconds,
   time,
 }) {
+  const [session, setSession] = useState(null);
+  const shop = (payload) => post("shop", { ...payload, execution_id: session.execution_id });
+  useEffect(() => { setSession(null); }, [rules.base]);
   const [query, q] = useState("Rice"),
     [budget, b] = useState("500"),
     [result, results] = useState(null);
@@ -358,14 +362,14 @@ function Play({
     done(null);
   };
   const discard = async () => {
-    if (quote) await post("shop", { action: "cancel", quoteId: quote.quoteId });
+    if (quote) await shop({ action: "cancel", quoteId: quote.quoteId });
     ask(null);
   };
   const search = async (term = query) => {
     await discard();
     reset();
     results(
-      await post("shop", {
+      await shop({
         action: "search",
         query: term,
         budget: Number(budget),
@@ -374,10 +378,12 @@ function Play({
   };
   useEffect(() => {
     reset();
-  }, [rules.base, rules.light, rules.excluded, rules.limit, rules.customer, rules.pickup]);
+  }, [rules.base, rules.light, rules.excluded, rules.limit, rules.pickup, session?.execution_id]);
   return (
     <div className="columns">
       <div className="stack">
+        <Caller {...{ session, setSession, busy, run, post, connected }} />
+        {session?.state === "approved" && <>
         <div className="hero">
           <Wave />
           <div className="caption">
@@ -487,7 +493,7 @@ function Play({
                 className="primary"
                 onClick={() =>
                   run(async () => {
-                    const v = await post("shop", {
+                    const v = await shop({
                       action: "confirm",
                       quoteId: quote.quoteId,
                       confirmation: "YES",
@@ -598,7 +604,7 @@ function Play({
                     run(async () =>
                       ask(
                         (
-                          await post("shop", {
+                          await shop({
                             action: "quote",
                             sku: choice.sku,
                             quantity: Number(qty),
@@ -634,6 +640,7 @@ function Play({
             </div>
           </section>
         )}
+        </>}
       </div>
       <div className="stack">
         <section>
@@ -706,9 +713,9 @@ function Rules({ rules, run, config, busy, tell, seconds, time }) {
           })}
           {field("base", "Merchant API base", "url", { required: true })}
           <p>Choose a URL allowed by the server’s MERCHANT_BASES setting.</p>
-          {field("customer", "Sandbox buyer ID", "text", { required: true, maxLength: 64 })}
+          {field("callLimit", "Calls per number in 24 hours", "number", { required: true, min: 1, max: 100 })}
           {field("pickup", "Pickup point", "text", { required: true, maxLength: 100 })}
-          <p>Use fictional details accepted by your test store. All calls share this buyer.</p>
+          <p>The merchant approves each caller. The phone limit applies to Bolna calls only.</p>
           {field("excluded", "Excluded categories", "text", {
             placeholder: "Fashion, Furniture",
           })}
@@ -834,6 +841,13 @@ function Developer({ data, run, tell, busy }) {
             </div>
             <div className="row">
               <div>
+                <b>Inbound caller screening</b>
+                <p>Calling → Inbound Calling → Internal API. Use the same Authorization header and allow only database matches.</p>
+              </div>
+              {copy("Copy screening URL", () => data.relay + "/callers")}
+            </div>
+            <div className="row">
+              <div>
                 <b>Call status webhook</b>
                 <p>{data.relay}/webhook</p>
               </div>
@@ -876,8 +890,9 @@ function Developer({ data, run, tell, busy }) {
       </section>
       <section>
         <h2>Merchant SDK</h2>
-        <p>The starter adapter connects to three retailer endpoints.</p>
-        <pre>{`GET   /products?query=rice
+        <p>The merchant owns account approval, inventory and orders.</p>
+        <pre>{`POST  /account
+GET   /products?query=rice
 GET   /products/{sku}
 POST  /orders`}</pre>
       </section>

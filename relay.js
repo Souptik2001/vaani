@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { screenCaller } from "./lib/accounts.js";
 import { execute, usage } from "./lib/engine.js";
 import { read, write } from "./lib/db.js";
 
@@ -19,13 +20,19 @@ const server = createServer(async (req, res) => {
     });
     res.end(JSON.stringify(body));
   }
-  if (req.method !== "POST" || !["/commerce", "/webhook"].includes(req.url))
+  const screen = req.method === "GET" && req.url.startsWith("/callers?");
+  if (!screen && (req.method !== "POST" || !["/commerce", "/webhook"].includes(req.url)))
     return reply(404, { error: "Unknown route" });
   const supplied = Buffer.from(req.headers.authorization || "");
   if (auth.length !== supplied.length || !timingSafeEqual(auth, supplied))
     return reply(401, { error: "Unauthorized" });
   if (++requests > 100) return reply(429, { error: "Rate limit" });
   try {
+    if (screen) {
+      const params = new URLSearchParams(req.url.split("?")[1]);
+      const phone = (params.get("contact_number") || "").replace(/^ /, "+");
+      return reply(200, screenCaller(params.get("execution_id"), phone));
+    }
     let body = "";
     req.setEncoding("utf8");
     for await (const part of req) {

@@ -8,11 +8,13 @@ import { buildAgent, defaultProfile, profileFrom, tool } from "../lib/bolna.js";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "vaani-agent-"));
 delete process.env.BOLNA_API_KEY;
 const { read, write, rules, db } = await import("../lib/db.js");
-const { execute, saveRules } = await import("../lib/engine.js");
+// Unit tests start after the merchant has approved this synthetic buyer.
+const execute = (input, channel = "Console") => checkout(input, channel, { customer: "TEST1" });
+const { checkout, saveRules } = await import("../lib/engine.js");
 const { deployAgent, agentState, downloadAgent, saveProfile } = await import("../lib/deploy.js");
 const base = "https://retail.example.org";
 const store = "Neighbourhood \"A\" & Co.";
-const settings = { ...rules(), name: store, customer: "TEST1", pickup: "North gate" };
+const settings = { ...rules(), name: store, pickup: "North gate" };
 const agent = () => ({ revision: agentState().revision, apiKey: "sample-input" });
 
 test("all greetings, shop schemas and safety rules come from the portable template", () => {
@@ -68,13 +70,13 @@ test("only server-selected buyer details go to checkout and changes invalidate q
   const confirm = q => execute({ action: "confirm", quoteId: q.quoteId, confirmation: "YES" });
   saveRules(settings);
   const q = await quote();
-  assert.equal(q.customer, settings.customer);
+  assert.equal(q.customer, "TEST1");
   saveRules({ ...settings, pickup: "West gate" });
   assert.equal((await confirm(q)).ok, false);
   assert.equal(order, undefined);
   assert.ok((await confirm(await quote())).ok);
   assert.equal(order.pickup, "West gate");
-  assert.equal(order.customer, settings.customer);
+  assert.equal(order.customer, "TEST1");
 });
 
 test("deployment is explicit, secret-free in exports, and safely handles a rejected key", async t => {

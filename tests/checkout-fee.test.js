@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "vaani-fees-"));
-const { execute, usage, saveRules } = await import("../lib/engine.js");
+// Unit tests start after the merchant has approved this synthetic buyer.
+const execute = (input, channel = "Console") => checkout(input, channel, { customer: "TEST1" });
+const { checkout, usage, saveRules } = await import("../lib/engine.js");
 const { rules, db, snapshot } = await import("../lib/db.js");
 const { tool } = await import("../lib/bolna.js");
 const product = {

@@ -15,10 +15,20 @@ MERCHANT_API=http://127.0.0.1:3211/api npm start
 
 Open [the console](http://127.0.0.1:3210). The tests use in-memory retailer responses and a temporary database. They work without a running store or Bolna account. For local development use `npm run dev`.
 
-- **Playground** exercises search, quote, correction and explicit confirmation using a fictional sandbox buyer. Confirmation writes to your configured sandbox retailer.
-- **Store rules** sets the spoken store name, sandbox buyer ID, pickup point, API base, category exclusions, pickup weight filter, pack limit, free minutes and fee. Set the fee to zero for merchant-sponsored calls.
+- **Playground** exercises search, quote, correction and explicit confirmation after the merchant approves a simulated caller. Confirmation writes to your configured sandbox retailer.
+- **Store rules** sets the spoken store name, calls allowed per number over 24 hours, pickup point, API base, category exclusions, pickup weight filter, pack limit, free minutes and fee. Set the fee to zero for merchant-sponsored calls.
 - **Vaani order activity** shows the retailer-confirmed breakdown. **Call activity** records estimates for whole calls. Only the quoted amount goes to checkout.
 - **Developers** configures the voice assistant, downloads a credential-free Bolna configuration and creates an agent in your Bolna account. See [Connect Bolna](#connect-bolna).
+
+## Account sign-in
+
+1. In Playground choose a fictional test number and **Start test call**. The test retailer uses the number ending 0101 for an existing account and 0102 for a new account.
+2. Open the demo storefront. **Approve sign-in** reuses an account. **Create account and sign in** explicitly registers a new number. Declining keeps the catalogue locked. The test storefront simulates an independent phone approval. It sends no SMS and does not prove phone ownership.
+3. In Vaani select **Check approval**. After approval, search, quote and confirm an order. **End call** closes access. A repeat call requires fresh approval and retains the same merchant account.
+
+For phone calls use the authenticated [Bolna inbound lookup](https://www.bolna.ai/docs/agent-setup/inbound-tab) with a linked number. In Calling → Inbound Calling, choose Internal API, paste **Copy screening URL** from Developers, set the same Authorization header as for the webhook, and enable **Allow incoming phone calls only from the chosen database**. The relay accepts `GET /callers` with `contact_number` (E.164) and `execution_id`. It returns an empty record for ineligible callers. Verify rejection with your number before public use. The default is three unique calls per number in a rolling 24 hours. The Playground is excluded.
+
+For outbound demo calls the authenticated in-progress webhook supplies the number and execution ID. A call without usable phone metadata cannot shop. The agent asks for consent then calls `shop` with action `account`. The older demo tool also accepts the reserved search query `__account__` for this check. While pending, approve at the test retailer and say “ready”. The backend uses the merchant-approved identity on every action and binds the quote to that session. A pending session expires after two minutes, an approved session ten minutes from start. The limits revoke tool access. They do not end a live phone call by themselves. Use Bolna's call timeout for a hard duration limit. Without inbound screening, an answered call can still cost money.
 
 ## Retailer contract
 
@@ -26,6 +36,7 @@ Set `MERCHANT_API` before initial startup. Use an API base without a trailing sl
 
 | Request relative to API base | JSON response |
 | --- | --- |
+| `POST /account` | Receive `{phone, requestId}`. Return `{"state":"pending"}`, `{"state":"denied"}` or `{"state":"approved","customer":"C-001"}`. Repeat requests poll the same approval. |
 | `GET /products?query=rice` | Array of product objects. Support an empty query for the console's catalogue check. |
 | `GET /products/R05` | Fresh product object for quotation and revalidation |
 | `POST /orders` | `{"id":"ORDER-001","status":"confirmed"}` after acceptance |
@@ -42,6 +53,8 @@ Example product
 
 Use rupees for money, whole packs for stock and a stable SKU of 1–64 letters, digits, underscores or hyphens. Only explicitly eligible, available products pass. Vaani offers at most two options in ascending price order. A budget limits price per pack.
 
+The merchant must match the phone to its customer records and verify ownership through its own trusted channel. Only create a new account after explicit approval. Validate the approved customer and `accountRequest` at order creation. This identifier references the approval and is distinct from the order idempotency key.
+
 Example order
 
 ```json
@@ -51,7 +64,8 @@ Example order
   "price": 325, "category": "grain", "quantity": 1, "total": 325,
   "subtotal": 325, "vaaniFee": 2,
   "description": "Everyday rice, 5 kg, 325 rupees",
-  "customer": "SAMPLE-01", "pickup": "Store counter"
+  "accountRequest": "c6eeb99d-d67c-4c67-9588-7bcbc83da09f",
+  "customer": "C-001", "pickup": "Store counter"
 }
 ```
 
@@ -71,7 +85,7 @@ Vaani freezes the amount when it quotes each order. With five free minutes and �
 
 ## Extend a merchant
 
-Edit [lib/merchant.js](lib/merchant.js) and restart both processes after rebuilding. Replace `httpAdapter` with an object implementing async `search(query)`, `get(sku)` and `order(body)` to map another API. Register trusted server-side JavaScript inside `merchant()` before returning `shop`.
+Edit [lib/merchant.js](lib/merchant.js) and restart both processes after rebuilding. Replace `httpAdapter` with an object implementing async `account({phone, requestId})`, `search(query)`, `get(sku)` and `order(body)` to map another API. Register trusted server-side JavaScript inside `merchant()` before returning `shop`.
 
 ```js
 shop.addFilter("products.filter", items =>
@@ -93,7 +107,7 @@ The [JSON template](agent/vaani-agent.json) ships with the service. [The rendere
 
 ### Create an agent from the console
 
-1. In **Store rules**, set the workspace name as callers should hear it, the API base and a fictional buyer ID and pickup point accepted by the merchant sandbox. Save and verify the Playground can quote an item.
+1. In **Store rules**, set the workspace name as callers should hear it, the API base and a pickup point accepted by the merchant sandbox. Save and verify the Playground can quote an item.
 2. Keep the console on loopback. Forward only port 3212 with an HTTPS tunnel, for example `ngrok http http://127.0.0.1:3212 --inspect=false`. Run `RELAY_URL=https://your-tunnel.example npm run relay` in a separate terminal. Both processes must share the same local `DATA_DIR` (default `.data`). Check that you control the displayed HTTPS origin each time you deploy.
 3. Open **Developers → Deploy to Bolna**. Choose the assistant name, starting language and any other [call languages](https://www.bolna.ai/docs/customizations/multilingual-config-reference). Save settings. English, Hindi, Bengali, Kannada, Tamil and Telugu are selected initially. Selecting one language disables switching.
 4. Choose **Review deployment**. Check the merchant, languages and relay. Supply a Bolna API key for this request or set `BOLNA_API_KEY` on the console server before startup. The server variable takes precedence. **Create agent in Bolna** sends the configuration and private shopping tool credential to Bolna. The console stores the returned agent ID. This step creates a new agent without connecting a number or placing a call.
@@ -121,7 +135,7 @@ Restart the console and review the deployment again.
 
 ### Runtime contract
 
-The relay accepts authenticated JSON POSTs only. `/commerce` dispatches `shop` actions. Search takes `query` and optional `budget`. Quote takes `sku` and `quantity`. Cancel takes `quoteId`. Confirm requires `quoteId` and `confirmation` equal to `YES` after spoken approval.
+The relay accepts authenticated JSON POSTs and the authenticated caller screening GET. `/commerce` dispatches `shop` actions. Search takes `query` and optional `budget`. Quote takes `sku` and `quantity`. Cancel takes `quoteId`. Confirm requires `quoteId` and `confirmation` equal to `YES` after spoken approval.
 
 Enable all [webhook statuses](https://www.bolna.ai/docs/post-call/polling-call-status-webhooks). Pass the [system execution ID](https://www.bolna.ai/docs/prompting/using-context) as `execution_id` on each action. Update both the prompt and tool for existing agents. The relay times each call from receipt of the first matching `in-progress` event, so delivery delays can reduce the fee. Missing timing waives the fee. A completed event records the full-call estimate once per execution using `conversation_duration` or `duration` in seconds.
 
@@ -129,4 +143,4 @@ Stop the tunnel after the demo. Keep the SQLite directory, credentials and conso
 
 ## Scope
 
-This is a single-merchant hackathon sandbox. Buyer verification, spoken consent and pickup are simulated. A tool credential authenticates the integration only. There is no per-caller identity binding, payment collection, public admin login or phone provisioning. Before real orders, add verified customer and call binding, independent consent checks, merchant authentication, abuse controls, durable order reconciliation and an appropriate retention policy. Use only fictional data with this build.
+This single-merchant sandbox uses simulated approval and pickup. Keep the mock store and console private. Use fictional data only. The local approval buttons are for demonstration. Production requires independent proof of phone ownership, authenticated merchant endpoints, trusted provider call binding, consent checks, abuse monitoring, order reconciliation and appropriate data retention. The sandbox has no payment collection, public admin login or phone provisioning.
